@@ -58,12 +58,28 @@ def main():
                 page = context.new_page()
 
             page.goto(
-                "https://www.linkedin.com/",
+                "https://www.linkedin.com/feed/",
                 wait_until="domcontentloaded",
                 timeout=60000
             )
 
-            input("Complete login and press Enter: ")
+            print("Complete login if required.")
+            print("Wait until the LinkedIn feed is visible.")
+
+            input("After successful login, press Enter: ")
+
+            page = get_active_page(context)
+
+            if page is None:
+                print("Chrome has been closed.")
+                return
+
+            if "/feed" not in page.url:
+                print("Login not completed.")
+                print("Please restart and complete login.")
+                return
+
+            print("Login successful.")
 
             for title in config["job_titles"]:
 
@@ -74,7 +90,7 @@ def main():
                     return
 
                 if limit_reached(page):
-                    print("Maximum invitation limit reached")
+                    print("Maximum invitation limit reached.")
                     return
 
                 print(f"\nSearching for: {title}")
@@ -96,6 +112,11 @@ def main():
                     timeout=60000
                 )
 
+                if "/login" in page.url or "/checkpoint" in page.url:
+                    print("Login or security verification required.")
+                    print("Stopping networking session.")
+                    return
+
                 print("Search page opened successfully.")
                 print("Send connection requests manually.")
 
@@ -108,7 +129,7 @@ def main():
                     return
 
                 if limit_reached(page):
-                    print("Maximum invitation limit reached")
+                    print("Maximum invitation limit reached.")
                     return
 
             print("Networking session completed.")
