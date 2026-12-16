@@ -1,0 +1,24 @@
+name: LinkedIn Networking
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linkedin:
+    runs-on: self-hosted
+
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Prepare networking
+        run: |
+          python -c "import json; print(json.load(open('config.json')))"

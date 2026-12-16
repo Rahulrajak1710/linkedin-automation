@@ -1,0 +1,5 @@
+linkedin_profile/
+__pycache__/
+.env
+venv/
+*.log
