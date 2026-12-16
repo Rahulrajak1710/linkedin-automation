@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright, Error
@@ -17,13 +18,11 @@ LIMIT_MESSAGES = [
 
 
 def limit_reached(page):
-    for message in LIMIT_MESSAGES:
-        if page.get_by_text(
-            message, exact=False
-        ).first.is_visible():
-            return True
-
-    return False
+    return any(
+        page.get_by_text(message, exact=False)
+        .first.is_visible()
+        for message in LIMIT_MESSAGES
+    )
 
 
 def main():
@@ -50,7 +49,7 @@ def main():
                 print("Login required. Stopping.")
                 return
 
-            print("Login successful")
+            print("Login successful.")
 
             for title in config["job_titles"]:
 
@@ -67,16 +66,18 @@ def main():
                     timeout=60000
                 )
 
-                if any(path in page.url for path in [
-                    "/login", "/checkpoint", "/challenge"
-                ]):
-                    print("Security verification required.")
-                    return
-
                 for _ in range(60):
 
                     if page.is_closed():
                         print("Browser closed.")
+                        return
+
+                    if any(path in page.url for path in [
+                        "/login",
+                        "/checkpoint",
+                        "/challenge"
+                    ]):
+                        print("Security verification required.")
                         return
 
                     if limit_reached(page):
