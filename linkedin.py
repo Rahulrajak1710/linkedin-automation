@@ -1,5 +1,5 @@
 import json
-import time
+import argparse
 from pathlib import Path
 from urllib.parse import urlencode
 from playwright.sync_api import sync_playwright, Error
@@ -98,4 +98,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="LinkedIn search or offline invitation test")
+    parser.add_argument("--test", action="store_true", help="Run offline mock Connect/Send test")
+    args = parser.parse_args()
+    if args.test:
+        from test_mock_invitations import main as mock_main
+        mock_main()
+    else:
+        print("Live search mode: invitations remain manual.")
+        main()
