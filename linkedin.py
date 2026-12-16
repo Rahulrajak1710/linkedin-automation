@@ -9,18 +9,14 @@ with open(BASE_DIR / "config.json", encoding="utf-8") as file:
     config = json.load(file)
 
 LIMIT_MESSAGES = [
-    "you've reached the weekly invitation limit",
-    "you’ve reached the weekly invitation limit",
     "weekly invitation limit",
     "invitation limit reached",
-    "you've reached your invitation limit"
+    "reached your invitation limit",
+    "reached the maximum number of invitations"
 ]
 
 
 def limit_reached(page):
-    if page.is_closed():
-        return False
-
     for message in LIMIT_MESSAGES:
         if page.get_by_text(
             message, exact=False
@@ -30,20 +26,10 @@ def limit_reached(page):
     return False
 
 
-def get_active_page(context):
-    pages = [
-        page for page in context.pages
-        if not page.is_closed()
-    ]
-
-    return pages[-1] if pages else None
-
-
 def main():
     print("Starting LinkedIn networking")
 
     with sync_playwright() as p:
-
         context = p.chromium.launch_persistent_context(
             user_data_dir=str(BASE_DIR / "linkedin_profile"),
             channel="chrome",
@@ -52,10 +38,7 @@ def main():
         )
 
         try:
-            page = get_active_page(context)
-
-            if page is None:
-                page = context.new_page()
+            page = context.pages[0]
 
             page.goto(
                 "https://www.linkedin.com/feed/",
@@ -63,88 +46,54 @@ def main():
                 timeout=60000
             )
 
-            print("Complete login if required.")
-            print("Wait until the LinkedIn feed is visible.")
-
-            input("After successful login, press Enter: ")
-
-            page = get_active_page(context)
-
-            if page is None:
-                print("Chrome has been closed.")
-                return
-
             if "/feed" not in page.url:
-                print("Login not completed.")
-                print("Please restart and complete login.")
+                print("Login required. Stopping.")
                 return
 
-            print("Login successful.")
+            print("Login successful")
 
             for title in config["job_titles"]:
 
-                page = get_active_page(context)
-
-                if page is None:
-                    print("Chrome has been closed.")
-                    return
-
-                if limit_reached(page):
-                    print("Maximum invitation limit reached.")
-                    return
-
-                print(f"\nSearching for: {title}")
+                print(f"Searching for: {title}")
 
                 query = urlencode({
-                    "keywords": (
-                        f"{title} {config['location']}"
-                    )
+                    "keywords": f"{title} {config['location']}"
                 })
 
-                url = (
-                    "https://www.linkedin.com/search/"
-                    f"results/people/?{query}"
-                )
-
                 page.goto(
-                    url,
+                    "https://www.linkedin.com/search/"
+                    f"results/people/?{query}",
                     wait_until="domcontentloaded",
                     timeout=60000
                 )
 
-                if "/login" in page.url or "/checkpoint" in page.url:
-                    print("Login or security verification required.")
-                    print("Stopping networking session.")
+                if any(path in page.url for path in [
+                    "/login", "/checkpoint", "/challenge"
+                ]):
+                    print("Security verification required.")
                     return
 
-                print("Search page opened successfully.")
-                print("Send connection requests manually.")
+                for _ in range(60):
 
-                input("Press Enter for the next search: ")
+                    if page.is_closed():
+                        print("Browser closed.")
+                        return
 
-                page = get_active_page(context)
+                    if limit_reached(page):
+                        print("Maximum invitation limit reached.")
+                        return
 
-                if page is None:
-                    print("Chrome has been closed.")
-                    return
+                    page.wait_for_timeout(1000)
 
-                if limit_reached(page):
-                    print("Maximum invitation limit reached.")
-                    return
+                print("Moving to next job title.")
 
             print("Networking session completed.")
-
-        except KeyboardInterrupt:
-            print("Stopped by user.")
 
         except Error as error:
             print(f"Browser error: {error}")
 
         finally:
-            try:
-                context.close()
-            except Error:
-                pass
+            context.close()
 
 
 if __name__ == "__main__":
