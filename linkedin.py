@@ -1,8 +1,11 @@
 import json
+from pathlib import Path
 from urllib.parse import urlencode
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, Error
 
-with open("config.json", encoding="utf-8") as file:
+BASE_DIR = Path(__file__).resolve().parent
+
+with open(BASE_DIR / "config.json", encoding="utf-8") as file:
     config = json.load(file)
 
 LIMIT_MESSAGES = [
@@ -15,34 +18,66 @@ LIMIT_MESSAGES = [
 
 
 def limit_reached(page):
+    if page.is_closed():
+        return False
+
     for message in LIMIT_MESSAGES:
         if page.get_by_text(
             message, exact=False
         ).first.is_visible():
             return True
+
     return False
+
+
+def get_active_page(context):
+    pages = [
+        page for page in context.pages
+        if not page.is_closed()
+    ]
+
+    return pages[-1] if pages else None
 
 
 def main():
     print("Starting LinkedIn networking")
 
     with sync_playwright() as p:
+
         context = p.chromium.launch_persistent_context(
-            user_data_dir="./linkedin_profile",
+            user_data_dir=str(BASE_DIR / "linkedin_profile"),
             channel="chrome",
             headless=False,
             no_viewport=True
         )
 
-        page = context.pages[0]
-        page.goto("https://www.linkedin.com/")
-
-        input("Complete login and press Enter: ")
-
         try:
+            page = get_active_page(context)
+
+            if page is None:
+                page = context.new_page()
+
+            page.goto(
+                "https://www.linkedin.com/",
+                wait_until="domcontentloaded",
+                timeout=60000
+            )
+
+            input("Complete login and press Enter: ")
+
             for title in config["job_titles"]:
 
-                print(f"Searching for: {title}")
+                page = get_active_page(context)
+
+                if page is None:
+                    print("Chrome has been closed.")
+                    return
+
+                if limit_reached(page):
+                    print("Maximum invitation limit reached")
+                    return
+
+                print(f"\nSearching for: {title}")
 
                 query = urlencode({
                     "keywords": (
@@ -50,24 +85,45 @@ def main():
                     )
                 })
 
-                page.goto(
+                url = (
                     "https://www.linkedin.com/search/"
                     f"results/people/?{query}"
                 )
 
-                print("Select relevant people manually.")
-                print("Press Enter to open the next search.")
+                page.goto(
+                    url,
+                    wait_until="domcontentloaded",
+                    timeout=60000
+                )
 
-                input()
+                print("Search page opened successfully.")
+                print("Send connection requests manually.")
+
+                input("Press Enter for the next search: ")
+
+                page = get_active_page(context)
+
+                if page is None:
+                    print("Chrome has been closed.")
+                    return
 
                 if limit_reached(page):
                     print("Maximum invitation limit reached")
                     return
 
-            print("Networking session completed")
+            print("Networking session completed.")
+
+        except KeyboardInterrupt:
+            print("Stopped by user.")
+
+        except Error as error:
+            print(f"Browser error: {error}")
 
         finally:
-            context.close()
+            try:
+                context.close()
+            except Error:
+                pass
 
 
 if __name__ == "__main__":
